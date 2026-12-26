@@ -19,6 +19,7 @@
             [next.jdbc :as jdbc]
             [ragtime.next-jdbc :as ragtime-jdbc]
             [ragtime.protocols :as ragtime-protocols]
+            [ring.middleware.session :as ring-session]
             [ring.middleware.session.store :as store])
   (:import [java.io FileNotFoundException]
            [java.sql DriverManager SQLException]))
@@ -131,6 +132,27 @@
           (is (nil? (store/delete-session s k)) "deleted")
           (is (= k (store/write-session s k {:visitor "resurrected"})) "a write under a gone key reports success")
           (is (= [] (rows config "SELECT id FROM db_base_sessions")) "and brought nothing back — §8's whole point"))
+        (finally (db/stop handle))))))
+
+(deftest a-session-cookie-with-a-nul-is-a-visitor-with-no-session-never-a-throw
+  (with-schema [config]
+    (let [handle  (db/start (assoc config :migrations :none :sessions {:lock-wait-ms 5000}))
+          handler (ring-session/wrap-session
+                   (fn [request] {:status 200 :body (pr-str (:session request)) :session {:visitor "ada"}})
+                   {:store (session/store handle {:lifetime-ms 60000 :readers {}})})
+          visit   (fn [cookie] (handler {:request-method :get :uri "/" :headers {"cookie" cookie}}))]
+      (try
+        (is (thrown-with-msg? java.sql.SQLException #"0x00"
+                              (with-open [c  (.getConnection ^javax.sql.DataSource (:datasource handle))
+                                          st (doto (.prepareStatement c "SELECT id FROM db_base_sessions WHERE id = ?")
+                                               (.setString 1 "a\u0000b"))]
+                                (.executeQuery st)))
+            "witness: this engine refuses the key itself, so the 200 below is the store's doing")
+        (let [value (second (re-find #"ring-session=([^;]+)" (str (first (get-in (visit "") [:headers "Set-Cookie"])))))]
+          (is (= "{:visitor \"ada\"}" (:body (visit (str "ring-session=" value))))
+              "witness: a cookie this store issued is that visitor's session"))
+        (is (= [200 "{}"] ((juxt :status :body) (visit "ring-session=a%00b")))
+            "a cookie Ring decodes to a key with a NUL: served, as a visitor with no session")
         (finally (db/stop handle))))))
 
 (deftest ready-and-pool-stats-on-the-real-driver

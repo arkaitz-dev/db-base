@@ -37,6 +37,7 @@
   most throw, SQLite stores it whole — so the refusal is made in Clojure, the same
   everywhere, from the bound `start` put in the handle."
   (:require [clojure.edn :as edn]
+            [clojure.string :as str]
             [dev.arkaitz.db-base.session.schema :as schema]
             [ring.middleware.session.store :as store])
   (:import [java.sql Connection PreparedStatement ResultSet]
@@ -182,7 +183,10 @@
 (defrecord JdbcStore [^DataSource datasource lifetime-ms readers data-max]
   store/SessionStore
   (read-session [_ key]
-    (when key
+    ;; A key is a cookie's, so anyone's. This store mints none with a NUL, which PostgreSQL
+    ;; refuses in any text: asking with one threw, on every page, where it is only a miss
+    ;; (measured 2026-12-26).
+    (when (and key (not (str/includes? (str key) "\u0000")))
       (when-let [text (first-string datasource select-sql (str key) (System/currentTimeMillis))]
         (deserialise text readers))))
 

@@ -560,12 +560,15 @@ It has some 57,000 downloads and the code has read that way since 2019. **The ca
 ecosystem's existing thirty lines followed the reference implementation into the wrong
 answer.** That is what §12 means when it says the decisions are the value.
 
-**Four more that fail silently.**
+**Five more that fail silently.**
 
 - **`read-session` returns `nil` for a row that is not there, never `{}`.** `{}` is
   truthy, so the middleware keeps the key and then asks for an `UPDATE` of a row that
   does not exist — the store manufactures the very case it was avoiding. An expired row
   is a miss, so the expiry predicate belongs in the read.
+- **A key holding a NUL is a miss that asks the database nothing** (since 0.9.1). The key is
+  a cookie's, so anyone's, and PostgreSQL refuses a NUL in any text: asked, it threw, a 500
+  on every page, where the everyday engines answer no row.
 - **`delete-session` accepts a nil key** and returns without touching the database.
   Ring passes nil on the rotation path, which web-base already documents.
 - **The key is a UUID, and it reaches the store as its string.** Ring's own memory store

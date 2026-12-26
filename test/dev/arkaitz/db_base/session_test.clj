@@ -313,6 +313,28 @@
               (str engine ": and the read borrows too, when there is a key to look for")))
         (finally (db/stop handle))))))
 
+(deftest a-read-under-a-key-with-a-nul-is-a-miss-that-asks-the-database-nothing
+  ;; The key is a cookie's, so anyone's, and Ring decodes `ring-session=a%00b` to one with
+  ;; a NUL. Both engines here take it and answer no row, so the nil says nothing on its
+  ;; own; PostgreSQL throws, a 500 on every page (measured 2026-12-26). What this suite can
+  ;; see is that no statement ran; `pg_test` sees the engine that refuses it.
+  (doseq [[engine url] (ts/engines)]
+    (let [handle     (booted url)
+          [s count*] (counted handle {:lifetime-ms 60000 :readers {}})]
+      (try
+        (let [k (store/write-session s nil {:visitor "ada"})]
+          (is (= [{:visitor "ada"} 2] [(store/read-session s k) @count*])
+              (str engine ": witness: a key this store minted is read back, one connection for"
+                   " the write and one for the read — so the counter moves on a read"))
+          (doseq [bad [(str k "\u0000") (str "\u0000" k) "a\u0000b" "\u0000"]]
+            (reset! count* 0)
+            (is (= [nil 0] [(store/read-session s bad) @count*])
+                (str engine ": " (pr-str bad) " is nobody's session, and nothing was borrowed to"
+                     " say so — a 1 is the statement PostgreSQL throws on")))
+          (is (= {:visitor "ada"} (store/read-session s k))
+              (str engine ": and the session it was asked beside is still there")))
+        (finally (db/stop handle))))))
+
 (deftest a-session-that-cannot-be-read-back-is-refused-before-anything-is-written
   (doseq [[engine url] (ts/engines)]
     (let [handle     (booted url)

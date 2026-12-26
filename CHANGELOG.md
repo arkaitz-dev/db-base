@@ -7,6 +7,13 @@ the behaviour. Every release is on Clojars as `dev.arkaitz/db-base` and tagged `
 A change to what this library ships in `src` is a release; one to its README, its
 hosts or its tests is not.
 
+## 0.9.1 — unreleased
+
+- **Fixed: a session cookie holding a NUL character (`ring-session=a%00b`) was a 500 on
+  PostgreSQL**, on every page that reads the session, sent by anyone: the store asked the
+  database for that key and the engine refuses a NUL in any text. This store mints no such
+  key, so it is a visitor with no session now, and no statement runs.
+
 ## 0.9.0 — 2026-11-06
 
 From what building `academy`, a sixth application, cost (its `FRICTION.md`).
