@@ -91,7 +91,7 @@ and db-base nor the asynchronous logback of a production host: those live in the
 template (`../app-template`), which builds and verifies native images. A demo is where a
 library's contract is exercised, not a deployment recipe.
 
-Every host consumes **web-base 0.37.0 and auth-base 0.24.0 as releases** (2026-12-28; each calls `check-identifiers!` at boot),
+Every host consumes **web-base 0.38.0 and auth-base 0.24.1 as releases** (2026-12-28; each calls `check-identifiers!` at boot),
 which carry what the hosts found missing — `FRICTION.md` says which entry each closed —
 and installs **both libraries as web-base plugins**: `db-base.web/plugin` for the
 session store and `/health`, `auth-base.web/plugin` for the standard sign-in and
